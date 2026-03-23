@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ひらがなくん - 賞状モード搭載版</title>
+    <style>
+        :root { --primary: #ff8c00; --secondary: #ff4500; --bg: #fff9e6; --white: #ffffff; --blue: #2196F3; }
+        body { font-family: 'Helvetica Neue', Arial, sans-serif; text-align: center; background: var(--bg); margin: 0; padding: 10px; color: #333; display: flex; flex-direction: column; align-items: center; overflow-x: hidden; }
+        h1 { color: var(--primary); font-size: 24px; margin: 5px 0; }
+        .card { background: var(--white); padding: 15px; border-radius: 20px; box-shadow: 0 8px 16px rgba(0,0,0,0.05); width: 95%; max-width: 480px; box-sizing: border-box; }
+        #target-char { font-size: 140px; font-weight: bold; height: 160px; display: flex; align-items: center; justify-content: center; margin: 5px 0; }
+        .info-box { font-size: 20px; color: var(--secondary); font-weight: bold; margin-bottom: 5px; }
+        button { cursor: pointer; border-radius: 50px; border: none; font-weight: bold; transition: 0.2s; }
+        .btn-container { display: flex; justify-content: center; gap: 8px; width: 100%; max-width: 440px; margin-top: 10px; }
+        .btn-equal { color: white; font-size: 18px; padding: 18px 0; flex: 1; box-shadow: 0 4px rgba(0,0,0,0.15); }
+        .bg-blue { background: var(--blue); }
+        .bg-gray { background: #9e9e9e; }
+        .bg-orange { background: var(--primary); }
+        .bg-green { background: #4caf50; font-size: 28px; padding: 22px 60px; min-width: 220px; }
+        .btn-orange-full { background: var(--primary); color: white; width: 100%; padding: 12px; font-size: 18px; margin-top: 10px; }
+        .btn-print-huge { background: var(--blue); color: white; width: 100%; padding: 20px; font-size: 22px; margin: 15px 0; border: 4px solid #bbdefb; box-shadow: 0 6px #1976D2; }
+        .btn-red { background: var(--secondary); color: white; width: 100%; margin-top: 8px; border: 3px solid #ffd700; padding: 10px; }
+        .btn-sub { background: #9e9e9e; color: white; font-size: 11px; border-radius: 5px; padding: 4px 8px; margin-top: 15px; }
+        input, select { font-size: 16px; padding: 10px; width: 100%; border-radius: 10px; border: 2px solid #ddd; margin-bottom: 10px; text-align: center; box-sizing: border-box; }
+        #history { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; margin: 10px 0; max-width: 400px; }
+        .char-dot { width: 28px; height: 28px; border-radius: 50%; color: white; line-height: 28px; font-size: 14px; font-weight: bold; }
+        .correct { background: #ff5252; }
+        .wrong { background: #448aff; }
+        table { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 8px; }
+        #custom-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); z-index: 100; align-items: center; justify-content: center; }
+        .modal-content { background: white; padding: 20px; border-radius: 25px; width: 85%; max-width: 380px; text-align: center; }
+        #adler-msg { color: #5d4037; font-style: italic; margin-top: 15px; font-size: 15px; line-height: 1.5; border-top: 1px dashed #ccc; padding-top: 15px; white-space: pre-wrap; font-weight: bold; }
+        .sparkle { position: absolute; pointer-events: none; animation: fly 0.6s ease-out forwards; z-index: 99; font-size: 20px; }
+        @keyframes fly { 0% { transform: translate(-50%, -50%) scale(1); opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) scale(0); opacity: 0; } }
+        #mic-status { font-size: 12px; color: #4caf50; margin-top: 5px; min-height: 15px; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <h1>ひらがなくん</h1>
+
+    <div id="setup" class="card">
+        <input type="text" id="user-name" maxlength="3" placeholder="なまえ">
+        <select id="time-limit">
+            <option value="1000">読み：1びょう</option>
+            <option value="2000">読み：2びょう</option>
+            <option value="3000" selected>読み：3びょう</option>
+            <option value="kaki">かきモード（マイクなし）</option>
+        </select>
+        <button class="btn-orange-full" onclick="game.start(false)">スタート！</button>
+        <button id="nigate-btn" class="btn-red" onclick="game.start(true)">にがて特訓！</button>
+        <p id="nigate-count" style="font-size:11px; color:#888; margin:5px 0;">（にがて：0もじ）</p>
+        
+        <div style="margin-top:15px; text-align:left;">
+            <div style="font-weight:bold; color:var(--primary); font-size:14px;">🏆 読みベスト10</div>
+            <table>
+                <thead><tr><th style="width:20px">位</th><th>なまえ</th><th>きろく</th><th>いつ</th></tr></thead>
+                <tbody id="ranking-body"></tbody>
+            </table>
+            <div style="text-align: center;">
+                <button class="btn-sub" onclick="game.reset('rank')">きろく消去</button>
+                <button class="btn-sub" onclick="game.reset('nigate')">にがて消去</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="game-area" style="display:none; width:100%; max-width:480px;">
+        <div class="info-box">のこり：<span id="remain-count">0</span></div>
+        <div id="target-char">?</div>
+        <div id="mic-status"></div>
+        <div class="btn-container" id="control-panel"></div>
+        <button id="stop-btn" class="btn-sub" onclick="game.stop()" style="margin-top:25px;">やめる</button>
+    </div>
+
+    <div id="history"></div>
+
+    <div id="custom-modal">
+        <div class="modal-content">
+            <div id="modal-emoji" style="font-size: 50px;"></div>
+            <h2 id="modal-title" style="margin: 5px 0; color: var(--primary);">結果発表</h2>
+            <div id="modal-score" style="background: #f0f0f0; padding: 8px; border-radius: 10px; font-size: 14px; margin-top:5px;"></div>
+            <div id="adler-msg"></div>
+            <button class="btn-print-huge" onclick="game.output()">📊 きろくを いんさつする</button>
+            <button class="btn-orange-full" style="background:#9e9e9e;" onclick="document.getElementById('custom-modal').style.display='none'">とじる</button>
+        </div>
+    </div>
+
+<script>
+const game = {
+    allChars: "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん".split(""),
+    emojis: ["✨", "🌈", "🎊", "🚀", "🌸", "⭐", "🍀", "🎨", "☀️", "💎"],
+    adlerQuotes: ["「できたこと」に 注目したね！","最後まで 自分の力で 向き合えたね。","失敗は、成功するための 大切なデータだよ。","昨日の自分より、一歩 前に進んだね。","あなたが 楽しそうに練習してくれて、嬉しいな。","不完全でも 大丈夫。やり抜くことが 素晴らしいんだ。","自分を信じて、一歩ずつ進もう！"],
+    currentChars: [], currentIndex: 0, score: 0, results: {}, recognition: null, isListening: false,
+
+    initRecognition() {
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRecognition) return;
+        this.recognition = new SpeechRecognition();
+        this.recognition.lang = 'ja-JP';
+        this.recognition.continuous = true;
+        this.recognition.interimResults = true;
+        this.recognition.onresult = (e) => {
+            const transcript = e.results[e.results.length-1][0].transcript.trim();
+            if (transcript.includes(this.currentChars[this.currentIndex])) this.answer(true);
+        };
+        this.recognition.onend = () => { if(this.isListening) this.recognition.start(); };
+    },
+
+    start(nigateMode) {
+        const name = document.getElementById('user-name').value;
+        const mode = document.getElementById('time-limit').value;
+        if (!name) return alert('なまえを いれてね！');
+        const isKaki = (mode === 'kaki');
+        document.getElementById('mic-status').innerText = isKaki ? "" : "👂 おみみを すまして 聞いているよ...";
+        if (!isKaki) {
+            if (!this.recognition) this.initRecognition();
+            this.isListening = true;
+            try { this.recognition.start(); } catch(e){}
+        }
+        this.currentChars = nigateMode ? JSON.parse(localStorage.getItem('hira_v_cert_nigate') || '[]').sort(()=>Math.random()-0.5) : [...this.allChars].sort(()=>Math.random()-0.5);
+        if (nigateMode && this.currentChars.length === 0) return alert('にがてが まだ ありません！');
+        this.currentIndex = 0; this.score = 0; this.results = {};
+        const panel = document.getElementById('control-panel');
+        if (isKaki) {
+            panel.innerHTML = `<button class="btn-equal bg-orange" onclick="game.end()">おわる</button><button class="btn-equal bg-blue" id="main-btn" onclick="game.answer(true)">かける</button><button class="btn-equal bg-gray" onclick="game.answer(false)">つぎ</button>`;
+            document.getElementById('stop-btn').style.display = 'none';
+        } else {
+            panel.innerHTML = `<button class="btn-equal bg-green" id="main-btn" onclick="game.answer(true)">よめる！</button>`;
+            document.getElementById('stop-btn').style.display = 'inline-block';
+        }
+        document.getElementById('setup').style.display = 'none';
+        document.getElementById('game-area').style.display = 'block';
+        document.getElementById('history').innerHTML = '';
+        this.next();
+    },
+
+    next() {
+        if (this.currentIndex >= this.currentChars.length) return this.end();
+        document.getElementById('remain-count').innerText = this.currentChars.length - this.currentIndex;
+        document.getElementById('target-char').innerText = this.currentChars[this.currentIndex];
+        const mode = document.getElementById('time-limit').value;
+        if (mode !== 'kaki') {
+            clearTimeout(this.timer);
+            this.timer = setTimeout(() => this.answer(false), parseInt(mode));
+        }
+    },
+
+    answer(isCorrect) {
+        clearTimeout(this.timer);
+        const char = this.currentChars[this.currentIndex];
+        if (this.results[char] !== undefined) return;
+        this.results[char] = isCorrect;
+        if (isCorrect) { this.score++; this.sparkle(); }
+        if (document.getElementById('time-limit').value !== 'kaki') this.updateNigate(char, !isCorrect);
+        const dot = document.createElement('div');
+        dot.className = `char-dot ${isCorrect ? 'correct' : 'wrong'}`;
+        dot.innerText = char;
+        document.getElementById('history').appendChild(dot);
+        this.currentIndex++;
+        setTimeout(() => { if(document.getElementById('game-area').style.display !== 'none') this.next(); }, 300);
+    },
+
+    sparkle() {
+        const rect = (document.getElementById('main-btn') || document.getElementById('target-char')).getBoundingClientRect();
+        for (let i = 0; i < 8; i++) {
+            const s = document.createElement('div');
+            s.className = 'sparkle';
+            s.innerText = this.emojis[Math.floor(Math.random()*this.emojis.length)];
+            s.style.left = (rect.left + rect.width/2) + 'px';
+            s.style.top = (rect.top + rect.height/2) + 'px';
+            s.style.setProperty('--dx', (Math.random()-0.5)*200 + 'px');
+            s.style.setProperty('--dy', (Math.random()-0.5)*200 - 30 + 'px');
+            document.body.appendChild(s);
+            setTimeout(() => s.remove(), 600);
+        }
+    },
+
+    updateNigate(char, isAdd) {
+        let list = JSON.parse(localStorage.getItem('hira_v_cert_nigate') || '[]');
+        if (isAdd && !list.includes(char)) list.push(char);
+        if (!isAdd) list = list.filter(c => c !== char);
+        localStorage.setItem('hira_v_cert_nigate', JSON.stringify(list));
+    },
+
+    stop() {
+        clearTimeout(this.timer);
+        this.isListening = false;
+        if(this.recognition) this.recognition.stop();
+        document.getElementById('setup').style.display = 'block';
+        document.getElementById('game-area').style.display = 'none';
+        this.showNigateCount();
+    },
+
+    end() {
+        clearTimeout(this.timer);
+        const total = this.currentIndex > 0 ? this.currentIndex : 1;
+        const percent = Math.round((this.score / total) * 100);
+        const now = new Date();
+        const dateStr = `${now.getMonth()+1}/${now.getDate()} ${now.getHours()}:${now.getMinutes().toString().padStart(2,'0')}`;
+        if (document.getElementById('time-limit').value !== 'kaki') {
+            const records = JSON.parse(localStorage.getItem('hira_v_cert_rank') || '[]');
+            records.push({ name: document.getElementById('user-name').value, score: this.score, percent, date: dateStr });
+            records.sort((a,b) => b.percent - a.percent).splice(10);
+            localStorage.setItem('hira_v_cert_rank', JSON.stringify(records));
+        }
+        document.getElementById('modal-emoji').innerText = percent === 100 ? "👑" : "✨";
+        document.getElementById('modal-title').innerText = percent === 100 ? "ひらがなマスター！" : "がんばったね！";
+        document.getElementById('modal-score').innerText = `きろく：${this.score}/${total}文字 (${percent}%)`;
+        document.getElementById('adler-msg').innerText = this.adlerQuotes[Math.floor(Math.random()*this.adlerQuotes.length)];
+        document.getElementById('custom-modal').style.display = 'flex';
+        this.updateRankDisplay();
+        this.stop();
+    },
+
+    updateRankDisplay() {
+        const records = JSON.parse(localStorage.getItem('hira_v_cert_rank') || '[]');
+        document.getElementById('ranking-body').innerHTML = records.map((r, i) => `<tr><td>${i+1}</td><td>${r.name}</td><td>${r.score}字(${r.percent}%)</td><td>${r.date}</td></tr>`).join('');
+    },
+
+    showNigateCount() {
+        const list = JSON.parse(localStorage.getItem('hira_v_cert_nigate') || '[]');
+        document.getElementById('nigate-count').innerText = `（にがて：${list.length}もじ）`;
+        document.getElementById('nigate-btn').disabled = (list.length === 0);
+    },
+
+    output() {
+        const name = document.getElementById('user-name').value;
+        const total = this.currentIndex > 0 ? this.currentIndex : 1;
+        const percent = Math.round((this.score / total) * 100);
+        const now = new Date();
+        const simpleDate = `${now.getFullYear()}ねん ${now.getMonth()+1}がつ ${now.getDate()}にち`;
+        
+        const isMaster = (percent === 100);
+        const borderStyle = isMaster ? "10px double #ffd700" : "5px solid #ff8c00";
+        const titleText = isMaster ? "✨ ひらがなマスター しょうじょう ✨" : "ひらがな きろくひょう";
+        
+        const rows = [["わ","ら","や","ま","は","な","た","さ","か","あ"],["を","り","","み","ひ","に","ち","し","き","い"],["ん","る","ゆ","む","ふ","ぬ","つ","す","く","う"],["","れ","","め","へ","ね","て","せ","け","え"],["","ろ","よ","も","ほ","の","と","そ","こ","お"]];
+        
+        let tableHtml = `<table style="border-collapse:collapse; margin:15px auto; width:95%; -webkit-print-color-adjust:exact;">`;
+        rows.forEach(row => {
+            tableHtml += '<tr>';
+            row.forEach(char => {
+                let bg = "#f0f0f0"; let mark = "";
+                if (char) {
+                    if (this.results[char] === true) { bg = "#ffcccc"; mark = "◎"; }
+                    else if (this.results[char] === false) { bg = "#ccccff"; mark = "△"; }
+                }
+                tableHtml += `<td style="border:1.5px solid #333; height:50px; width:10%; text-align:center; background:${bg}!important;">
+                    <div style="font-size:24px; font-weight:bold;">${char}</div><div style="font-size:10px;">${mark}</div></td>`;
+            });
+            tableHtml += '</tr>';
+        });
+
+        const win = window.open('','_blank');
+        win.document.write(`<html><body style="text-align:center; padding:10px; font-family:sans-serif; background:#fffdf5;">
+            <div style="border:${borderStyle}; padding:20px; border-radius:15px; background:white; position:relative;">
+                ${isMaster ? '<div style="font-size:50px; position:absolute; top:-10px; left:10px;">🥇</div><div style="font-size:50px; position:absolute; top:-10px; right:10px;">🥇</div>' : ''}
+                <h1 style="color:${isMaster ? '#d4af37' : '#ff8c00'}; margin:5px 0; font-size:32px;">${titleText}</h1>
+                <div style="font-size:24px; font-weight:bold; margin:15px 0; border-bottom:2px solid #333; display:inline-block; padding:0 20px;">${name} さん</div>
+                <div style="font-size:18px; margin-bottom:10px;">📅 ${simpleDate}</div>
+                <p style="font-size:20px; font-weight:bold; margin:10px 0;">${isMaster ? 'あなたは すべての ひらがなを マスターしました！' : '🎯 せいかい：' + this.score + ' / ' + total + '文字 (' + percent + '%)'}</p>
+                ${tableHtml}</table>
+                <div style="margin-top:15px; font-size:14px; color:#555;">${isMaster ? '『これからも たくさんの 文字を 楽しんでね』' : '『つぎは ぜんもんせいかいを めざして がんばろう！』'}</div>
+            </div>
+            <br><button onclick="window.print()" style="padding:15px 40px; font-size:22px; background:#2196F3; color:white; border:none; border-radius:50px; cursor:pointer; box-shadow:0 5px #1976D2;">🖨 いんさつする</button>
+        </body></html>`);
+        win.document.close();
+    },
+
+    reset(type) {
+        if(confirm('リセットしますか？')) {
+            localStorage.removeItem(type === 'rank' ? 'hira_v_cert_rank' : 'hira_v_cert_nigate');
+            type === 'rank' ? this.updateRankDisplay() : this.showNigateCount();
+        }
+    }
+};
+window.onload = () => { game.updateRankDisplay(); game.showNigateCount(); };
+</script>
+</body>
+</html>
